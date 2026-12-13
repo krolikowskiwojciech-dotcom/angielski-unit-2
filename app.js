@@ -5,7 +5,8 @@ const paths={home:'M3 10 12 3 21 10V21H15V14H9V21H3Z',repeat:'M3 11a9 9 0 1 1 2 
 function icon(i,n=21){return '<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>'}
 const art=['M42 8Q50 18 58 8L64 32 81 85Q50 98 19 85L36 32Z M36 32H64M43 40L35 88M57 40L65 88','M25 9H75L79 90H55L50 40 45 90H21ZM25 18H75M50 18V32M26 31Q39 29 38 18M74 31Q61 29 62 18','M13 57Q14 19 50 21Q82 22 82 56L95 66Q85 71 59 64L45 59Q27 61 13 57ZM45 59Q41 29 53 22M45 59L82 56','M29 20H71L89 78Q50 88 11 78ZM27 28H73M38 28L29 81M62 28L71 81M50 28V82','M32 13H40Q50 45 60 13H68Q66 36 78 39L72 84H28L22 39Q34 36 32 13Z','M9 42L24 35Q31 47 44 38L60 57 87 65Q96 70 92 80H9ZM9 72H93M47 44L40 50M54 51L47 57M60 57L54 64','M32 15L40 9H60L68 15 83 21 95 73 81 77 69 43V85H31V43L19 77 5 73 17 21ZM32 15L50 36 68 15M50 36V85M36 67L44 59M64 67L56 59','M35 10H65L82 20 90 65 78 68 69 39 76 94H24L31 39 22 68 10 65 18 20ZM35 10L50 39 65 10M50 39V94M40 49H42M58 49H60M40 63H42M58 63H60']
 const all=units.flatMap((g,i)=>g.map((d,j)=>Object.assign(d,{i,j,id:i+'-'+j})))
-let s={good:[],miss:[],run:null},r,playing
+const freshState=()=>({good:[],miss:[],run:null})
+let s=freshState(),r,playing
 try{s=JSON.parse(localStorage.getItem(key))||s}catch{}
 r=s.run
 function save(){s.run=r;try{localStorage.setItem(key,JSON.stringify(s))}catch{}}
@@ -129,7 +130,36 @@ if(s.miss.length)html+=button('Moje błędy ('+s.miss.length+')','start(-2,'+tab
 else if(tab===1)html+='<div class="box">Na razie nie ma błędów do poprawy.</div>'
 html+=button('Losuj 5 pytań','start(-1,'+tab+')','secondary')+'<h2>Wybierz dział</h2>'}
 html+='<div class="list">'+units.map((g,i)=>{let n=g.filter(x=>s.good.includes(x.id)).length;return button('<span class="tile t'+i+'"></span><span>'+titles[i]+'<small>'+subs[i]+'</small><span class="meter"><i style="width:'+100*n/g.length+'%"></i></span><small>'+n+' / '+g.length+'</small></span>'+icon('next',16),'start('+i+','+tab+')','row')}).join('')+'</div>'
-show(html+nav(tab))}
+show(html+resetControl()+nav(tab))}
+function resetControl(){
+ return `<button class="resetLink" onclick="document.getElementById('resetDialog').showModal()">${icon('repeat',18)} Wyzeruj postępy</button>
+ <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetInfo">
+ <h2 id="resetTitle">Wyzerować postępy?</h2>
+ <p id="resetInfo">Znikną wszystkie wyniki z Unit 2, błędy do powtórki, historia pytań i rozpoczęta runda. Lektor będzie znów włączony.</p>
+ <p>Zmiana dotyczy tylko tej wersji lekcji w tej przeglądarce. Nie można jej cofnąć.</p>
+ <button class="secondary" autofocus onclick="this.closest('dialog').close()">Anuluj</button>
+ <button class="primary" onclick="resetLesson()">Tak, wyzeruj wszystko</button>
+ </dialog>`
+}
+function resetLesson(){
+ document.getElementById('resetDialog')?.close()
+ s=freshState();r=null
+ home()
+ const note=document.createElement('p')
+ note.className='ok';note.setAttribute('role','status')
+ note.textContent='Postępy wyzerowane. Zaczynamy od początku!'
+ main.querySelector('header').after(note)
+ try{
+  if(localStorage.getItem(key)!==JSON.stringify(s))throw Error()
+ }catch{
+  note.textContent='Postępy wyzerowano tylko w tej karcie. Przeglądarka nie zapisała zmiany.'
+ }
+}
+window.addEventListener('storage',event=>{
+ if(event.key===key&&event.newValue===JSON.stringify(freshState())&&event.newValue===localStorage.getItem(key)){
+  resetLesson()
+ }
+})
 function chooseVariants(ids,review){
  s.last??={};s.failed??={}
  const versions={}
