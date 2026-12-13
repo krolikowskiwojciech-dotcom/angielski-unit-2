@@ -37,6 +37,7 @@ function markWords(el,key){
  }
 }
 function prepareWords(){
+ if(main.querySelector('.speechLine,#speechControls'))return
  if(!r||main.className!=='lesson')return
  const get=sel=>main.querySelector(sel),d=current(),g=guides[r.i]
  if(r.stage==='intro')markWords(get('.hint'),g.pl)
@@ -74,7 +75,7 @@ function follow(k){
    let selector=''
    if(r?.stage==='intro'&&r.i===0&&k===guides[0].pl)selector=idx>=17?'.fare':idx>=11?'.fis':idx>=6?'.fam':''
    if(r?.stage==='demo'&&r.i===0&&!r.demo&&k===guides[0].explain)selector=idx<8?'.sample p:first-of-type b,.sample p:first-of-type strong':idx<14?'.sample p:last-of-type strong,.sample p:last-of-type b':'.sample p:last-of-type [data-word="5"]'
-   if(k===current()?.pl&&main.querySelector('.reason')){
+   if(r&&k===current()?.pl&&main.querySelector('.reason')){
     const split=main.querySelector('.reason').textContent.match(/^.*?[.?!] /)?.[0].trim().split(/\s+/).length||0
     selector=idx<split?'.clue':'.solution strong'
    }
@@ -92,6 +93,7 @@ function stop(){clearLight();
  playing=null
 }
 function play(btn,k,...rest){
+ main.querySelector('#myVoice')?.pause()
  const same=btn&&playing===btn
  stop()
  if(same||!k)return
@@ -110,6 +112,7 @@ function toggleVoice(){
  if(!s.muted)play(null,...narration)
 }
 function show(html,...clips){
+ releaseMic()
  stop();narration=clips.filter(Boolean)
  main.className=html.includes('<nav>')?'dashboard':'lesson'
  main.innerHTML=html+'<p role="status" id="notice"></p>'
@@ -117,9 +120,10 @@ function show(html,...clips){
  if(!s.muted&&narration.length)play(null,...narration)
 }
 function button(t,action,c='primary'){return '<button class="'+c+'" onclick="'+action.replaceAll('"','&quot;')+'">'+t+'</button>'}
-const nav=i=>'<nav>'+['Lekcje','Powtórki','Pisanie'].map((t,j)=>button(icon(['home','repeat','pen'][j])+t,'home('+j+')',i===j?'active':'')).join('')+'</nav>'
+const nav=i=>'<nav>'+['Lekcje','Powtórki','Pisanie','Wymowa'].map((t,j)=>button(icon(['home','repeat','pen','mic'][j])+t,'home('+j+')',i===j?'active':'')).join('')+'</nav>'
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function home(tab=0){
+if(tab===3)return speakMenu()
 let next=units.findIndex(g=>g.some(x=>!s.good.includes(x.id))),resume=r&&r.stage!=='end'&&r.tab===tab
 let html='<header><div class="line"><span class="tile">'+icon('book',24)+'</span>Angielski</div><span class="tag">Unit 2 · Klasa 4</span></header>'
 if(tab===0)html+='<section class="hero"><div class="tag">'+(resume?'Wróć do lekcji':next<0?'Wszystkie działy':'Lekcja '+(next+1)+' z 6')+'</div><h1>'+(resume?r.title:next===0?'Jak układać pytania?':next<0?'Sprawdź się':titles[next])+'</h1>'+button((resume?'Kontynuuj':next<0?'Losuj 5':'Zaczynamy')+icon('next',17),resume?'render()':next<0?'start(-1,0)':'start('+next+',0)','')+'</section><div class="line"><h2>Plan nauki</h2><small>'+s.good.length+' / 46 poprawnie</small></div>'
@@ -135,13 +139,14 @@ function resetControl(){
  return `<button class="resetLink" onclick="document.getElementById('resetDialog').showModal()">${icon('repeat',18)} Wyzeruj postępy</button>
  <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetInfo">
  <h2 id="resetTitle">Wyzerować postępy?</h2>
- <p id="resetInfo">Znikną wszystkie wyniki z Unit 2, błędy do powtórki, historia pytań i rozpoczęta runda. Lektor będzie znów włączony.</p>
+ <p id="resetInfo">Znikną wszystkie wyniki z Unit 2, błędy do powtórki, historia pytań, postępy w wymowie i rozpoczęte rundy. Lektor będzie znów włączony.</p>
  <p>Zmiana dotyczy tylko tej wersji lekcji w tej przeglądarce. Nie można jej cofnąć.</p>
  <button class="secondary" autofocus onclick="this.closest('dialog').close()">Anuluj</button>
  <button class="primary" onclick="resetLesson()">Tak, wyzeruj wszystko</button>
  </dialog>`
 }
 function resetLesson(){
+ window.previousSpeech=null
  document.getElementById('resetDialog')?.close()
  s=freshState();r=null
  home()
@@ -285,4 +290,4 @@ const markup=i===0&&clue.includes(' → ')?clue.replace(/^(.+) → (.+)$/,'<span
 const diagram=i===0&&j===0?'<span class="clue">They</span> are → <b>Are they</b>':markup
 return show(top+status+'<div class="box">'+context+'<div class="big solution" lang="en">'+solution+'</div>'+(i<3?'<small>'+m+'</small>':'')+'<div class="example">'+diagram+'</div><p class="reason">'+d.h+'</p>'+mistake+'</div>'+(r.ok?'':button('Spróbuję ponownie',"go('q')"))+button('Powtórzę na głos',"go('example')",'secondary')+advance,r.detail?null:f.clip,d.pl)}
 show(top+'<div class="tag">Powtórz na głos</div><div class="box">'+(d.ask?'<p class="ask" lang="en">'+q+'</p>':'')+'<div class="big heard" lang="en">'+(q.includes('___')?q.replace('___','<strong>'+a+'</strong>'):e)+'</div><p class="sub">'+m+'</p></div>'+(r.ok?'':button('Spróbuję ponownie',"go('q')"))+button(r.pos+1===n?'Zobacz wynik':'Następne pytanie','next()',r.ok?'primary':'secondary')+button('Wróć do wyjaśnienia','details()','secondary'),d.ask,d.en)}
-home(r&&r.stage!=='end'?r.tab:0)
+
