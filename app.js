@@ -12,7 +12,80 @@ function save(){s.run=r;try{localStorage.setItem(key,JSON.stringify(s))}catch{}}
 const pairs=["8dc21b2be95e", "9ae67ed15eb3", "cbe009c82dc0", "ee7d09770e09", "632c9790cfee", "d850547cd321", "6c5cb868e58e", "3af0d9cde5e0", "a61756e67d1a"];
 paths.muted='M3 9H7L12 5V19L7 15H3ZM16 9l6 6m0-6-6 6'
 let narration=[],token=0
-function stop(){
+let frame=0,lit=[]
+function clearLight(){
+ cancelAnimationFrame(frame)
+ for(const node of lit)node.classList.remove('lit')
+ lit=[]
+}
+function markWords(el,key){
+ if(!el||!key)return
+ let idx=0
+ const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+ const texts=[]
+ while(walker.nextNode())if(!walker.currentNode.parentElement.closest('small,button'))texts.push(walker.currentNode)
+ for(const text of texts){
+  const frag=document.createDocumentFragment()
+  for(const word of text.data.split(/(\s+)/)){
+   if(!word.trim()){frag.append(word);continue}
+   const part=document.createElement('span')
+   part.textContent=word;part.dataset.word=idx++;part.dataset.clip=key
+   frag.append(part)
+  }
+  text.replaceWith(frag)
+ }
+}
+function prepareWords(){
+ if(!r||main.className!=='lesson')return
+ const get=sel=>main.querySelector(sel),d=current(),g=guides[r.i]
+ if(r.stage==='intro')markWords(get('.hint'),g.pl)
+ if(r.stage==='demo'){
+  const ex=r.demo?g.more[r.demo-1]:g
+  markWords(get('.sample'),ex.en);markWords(get('.hint'),ex.explain)
+ }
+ if(!d)return
+ markWords(get('.reason'),d.pl)
+ markWords(get('.heard'),d.en)
+ markWords(get('.ask'),d.ask)
+}
+function follow(k){
+ const times=timings[k]||[0],words=[...main.querySelectorAll('[data-clip="'+k+'"]')]
+ const targets=[...main.querySelectorAll('[data-say="'+k+'"]')]
+ let last=-1
+ function tick(){
+  if(audio.ended)return
+  let idx=0
+  while(idx+1<times.length&&audio.currentTime>=times[idx+1])idx++
+  if(last!==idx){
+   last=idx
+   for(const node of lit)node.classList.remove('lit')
+   lit=[...targets]
+   if(words.length){
+    const focus=Math.min(idx,words.length-1)
+    lit.push(words[focus])
+    if(words[focus].closest('.reason,.hint')){
+     let first=focus,lastWord=focus
+     while(first>0&&!/[.!?,]$/.test(words[first-1].textContent)&&focus-first<5)first--
+     while(lastWord+1<words.length&&!/[.!?,]$/.test(words[lastWord].textContent)&&lastWord-focus<5)lastWord++
+     lit.push(...words.slice(first,lastWord+1))
+    }
+   }
+   let selector=''
+   if(r?.stage==='intro'&&r.i===0&&k===guides[0].pl)selector=idx>=17?'.fare':idx>=11?'.fis':idx>=6?'.fam':''
+   if(r?.stage==='demo'&&r.i===0&&!r.demo&&k===guides[0].explain)selector=idx<8?'.sample p:first-of-type b,.sample p:first-of-type strong':idx<14?'.sample p:last-of-type strong,.sample p:last-of-type b':'.sample p:last-of-type [data-word="5"]'
+   if(k===current()?.pl&&main.querySelector('.reason')){
+    const split=main.querySelector('.reason').textContent.match(/^.*?[.?!] /)?.[0].trim().split(/\s+/).length||0
+    selector=idx<split?'.clue':'.solution strong'
+   }
+   if(selector)lit.push(...main.querySelectorAll(selector))
+   for(const node of lit)node.classList.add('lit')
+  }
+  frame=requestAnimationFrame(tick)
+ }
+ tick()
+}
+
+function stop(){clearLight();
  token++;audio.onended=null;audio.pause()
  if(playing)playing.innerHTML=icon('sound')
  playing=null
@@ -26,7 +99,7 @@ function play(btn,k,...rest){
  if(btn)btn.innerHTML=icon('pause')
  audio.src='audio/'+k+'.mp3'
  audio.onended=()=>{if(token===id)play(null,...rest)}
- audio.play().catch(()=>{if(id===token){stop();document.querySelector('#notice').innerHTML=button(icon('sound'),'play(null,...narration)','secondary')+' Kliknij głośnik, aby włączyć dźwięk.'}})
+ follow(k);audio.play().catch(()=>{if(id===token){stop();document.querySelector('#notice').innerHTML=button(icon('sound'),'play(null,...narration)','secondary')+' Kliknij głośnik, aby włączyć dźwięk.'}})
 }
 function listen(k,t='Odtwórz'){return '<button class="play" aria-label="'+t+'" onclick="play(this,\''+k+'\')">'+icon('sound')+'</button>'}
 function muteIcon(){return '<button class="voice" aria-label="'+(s.muted?'Włącz':'Wycisz')+' lektora" onclick="toggleVoice()">'+icon(s.muted?'muted':'sound')+'</button>'}
@@ -39,7 +112,7 @@ function show(html,...clips){
  stop();narration=clips.filter(Boolean)
  main.className=html.includes('<nav>')?'dashboard':'lesson'
  main.innerHTML=html+'<p role="status" id="notice"></p>'
- window.scrollTo(0,0);save()
+ prepareWords();window.scrollTo(0,0);save()
  if(!s.muted&&narration.length)play(null,...narration)
 }
 function button(t,action,c='primary'){return '<button class="'+c+'" onclick="'+action.replaceAll('"','&quot;')+'">'+t+'</button>'}
@@ -57,13 +130,30 @@ else if(tab===1)html+='<div class="box">Na razie nie ma błędów do poprawy.</d
 html+=button('Losuj 5 pytań','start(-1,'+tab+')','secondary')+'<h2>Wybierz dział</h2>'}
 html+='<div class="list">'+units.map((g,i)=>{let n=g.filter(x=>s.good.includes(x.id)).length;return button('<span class="tile t'+i+'"></span><span>'+titles[i]+'<small>'+subs[i]+'</small><span class="meter"><i style="width:'+100*n/g.length+'%"></i></span><small>'+n+' / '+g.length+'</small></span>'+icon('next',16),'start('+i+','+tab+')','row')}).join('')+'</div>'
 show(html+nav(tab))}
-function start(i,tab){
-let ids=(i<0?all:units[i]).map(x=>x.id)
-if(i===-2)ids=s.miss.slice()
-if(tab||i<0)ids=shuffle(ids)
-if(i===-1)ids=ids.slice(0,5)
-r={tab,i,ids,title:i===-1?'Losowe pytania':i===-2?'Moje błędy':titles[i],stage:tab===0&&i>=0?'intro':'q',pos:0,wrong:[]};render()}
-const current=()=>all.find(x=>x.id===r.ids[r.pos])
+function chooseVariants(ids,review){
+ s.last??={};s.failed??={}
+ const versions={}
+ for(const id of ids){
+  versions[id]=review?(s.failed[id]??0):s.last[id]===undefined?(s.good.includes(id)||s.miss.includes(id)?1:0):1-s.last[id]
+ }
+ return versions
+}
+function start(i,tab,skip=false){
+ let ids=shuffle((i<0?all:units[i]).map(x=>x.id))
+ if(i===-2)ids=shuffle(s.miss)
+ if(i===-1){
+  const recent=s.recent||[]
+  ids=ids.filter(id=>!recent.includes(id)).slice(0,5);s.recent=ids
+ }
+ const versions=chooseVariants(ids,i===-2)
+ r={tab,i,ids,versions,demo:0,title:i===-1?'Losowe pytania':i===-2?'Moje błędy':titles[i],stage:!skip&&tab===0&&i>=0?'intro':'q',pos:0,wrong:[]};render()
+}
+function current(){
+ const d=all.find(x=>x.id===r.ids[r.pos])
+ return d&&r.versions?.[d.id]?{...d,...d.variant,changed:true}:d
+}
+function another(){if(r.i===-2||r.review){r.pos=0;r.wrong=[];r.ids=shuffle(r.ids);go('q')}else start(r.i,r.tab,true)}
+function changeDemo(n){r.demo=n;go('demo')}
 const go=stage=>{r.stage=stage;render()}
 function guide(i){
  const g=guides[i]
@@ -85,8 +175,13 @@ function guide(i){
    return section+'<div class="pair person"><span class="ordinal">'+(j%3+1)+'.</span><span class="pronoun"><b lang="en">'+en+'</b><small>'+pl+'</small></span><em class="f'+form+'">'+form+'</em>'+listen(clip,j===2?'he is, she is, it is':en+' '+form)+'</div>'
  }).join('')
  const sample=['<small>Zdanie</small><p><b>They</b> <strong>are</strong> brothers.</p><hr><small>Pytanie</small><p><strong>Are</strong> <b>they</b> brothers?</p>','Is Ben at home?<br><strong>No, he isn’t.</strong>','This cap. That cap.<br>These caps. Those caps.','A jacket. A skirt. Trainers.','How old are you?<br><strong>I’m ten years old.</strong>','My trousers are <strong>too long.</strong>'][i]
- if(r.stage==='demo')return ['<div class="tag">Przykład · 2 z 2</div><h1>'+['Jak powstaje pytanie?','Czy Ben jest w domu?','Jedna czapka i kilka czapek','Trzy nazwy ubrań','Pytanie o wiek','Za długie spodnie'][i]+'</h1><div class="box sample" lang="en">'+sample+'</div><p class="hint">'+g.note+'</p>'+button('Ćwiczę'+icon('next'),"go('q')")+button('Wróć do zasady',"go('intro')",'secondary'),g.en,g.explain]
- return ['<div class="tag">Zasada · 1 z 2</div><h1>'+title+'</h1><p class="hint">'+g.h+'</p><div class="pairs">'+rows+'</div>'+button('Dalej'+icon('next'),"go('demo')"),g.pl]
+ if(r.stage==='demo'){
+  const pos=r.demo||0,x=pos?g.more[pos-1]:g
+  const heading=pos?x.title:['Jak powstaje pytanie?','Czy Ben jest w domu?','Jedna czapka i kilka czapek','Trzy nazwy ubrań','Pytanie o wiek','Za długie spodnie'][i]
+  const content=pos?'<p>'+x.a+'</p><hr><p>'+x.b+'</p>':sample
+  return ['<div class="tag">Przykład '+(pos+1)+' z 3</div><h1>'+heading+'</h1><div class="box sample" lang="en">'+content+'</div><p class="hint">'+x.note+'</p>'+button('Ćwiczę'+icon('next'),"go('q')")+(pos<2?button('Kolejny przykład','changeDemo('+(pos+1)+')','secondary'):'')+button(pos?'Poprzedni przykład':'Wróć do zasady',pos?'changeDemo('+(pos-1)+')':"go('intro')",'secondary'),x.en,x.explain]
+ }
+ return ['<div class="tag">Zasada</div><h1>'+title+'</h1><p class="hint">'+g.h+'</p><div class="pairs">'+rows+'</div>'+button('Dalej'+icon('next'),'changeDemo(0)'),g.pl]
 }
 function distance(far){
  const w=far?74:31
@@ -96,35 +191,44 @@ function cue(d){
 if(d.i===0)return 'Użyj podpowiedzi <b lang="en">('+['they','he','my T-shirt','you','I','it','we','she'][d.j]+')</b>'
 if(d.i===1)return d.a.startsWith('Yes')?'✓ Odpowiedz twierdząco':'✕ Odpowiedz przecząco'
 if(d.i===2){let far=[1,2,6,7].includes(d.j);return distance(far)+(r.tab===2?'':far?' Daleko':' Blisko')}
-if(d.i===3)return '<svg class="art" viewBox="0 0 100 100"><path d="'+art[d.j]+'" fill="#d2caff" stroke="#382998" stroke-width="2.6" stroke-linejoin="round"/></svg>'
+if(d.i===3)return (d.changed?'<span>'+d.m+'</span>':'')+'<svg class="art" viewBox="0 0 100 100"><path d="'+art[d.j]+'" fill="#d2caff" stroke="#382998" stroke-width="2.6" stroke-linejoin="round"/></svg>'
 return d.m
 }
 const escapeText=t=>t.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const norm=t=>t.toLowerCase().replace(/[.,!?]/g,'').replace(/[’‘`´]/g,"'").trim().replace(/\s+/g,' ').replace(/ isn't$/,' is not').replace(/ aren't$/,' are not').replace(/'s not$/,' is not').replace(/'re not$/,' are not')
 function answer(t){
-if(!t.trim()||r.stage!=='q')return
-let d=current(),ok=norm(d.a)===norm(t)||(d.i===3&&norm(d.e)===norm(t))
-r.ok=ok;r.input=t
-s.miss=s.miss.filter(id=>id!==d.id);s.good=s.good.filter(id=>id!==d.id)
-if(ok)s.good.push(d.id)
-else{s.miss.push(d.id);r.wrong.push(d.id)}
-go('why')}
+ if(!t.trim()||r.stage!=='q')return
+ const d=current(),ok=norm(d.a)===norm(t)||(d.i===3&&!d.changed&&norm(t)==='a '+norm(d.a)&&![1,5].includes(d.j))
+ r.ok=ok;r.input=t;r.detail=false
+ s.failed??={};s.last??={};s.last[d.id]=r.versions?.[d.id]||0
+ const fixed=r.wrong.includes(d.id)
+ r.feedback=ok?(fixed?6:(s.praise||0)%3):t==='…'?5:3+(s.coach||0)%2
+ if(ok)s.praise=(s.praise||0)+1
+ else if(t!=='…')s.coach=(s.coach||0)+1
+ s.miss=s.miss.filter(id=>id!==d.id);s.good=s.good.filter(id=>id!==d.id)
+ if(ok){s.good.push(d.id);delete s.failed[d.id];r.wrong=r.wrong.filter(id=>id!==d.id)}
+ else{s.miss.push(d.id);s.failed[d.id]=s.last[d.id];if(!fixed)r.wrong.push(d.id)}
+ go('why')
+}
+function details(){r.detail=true;go('why')}
 function next(){r.pos++;go(r.pos===r.ids.length?'end':'q')}
-function retry(){r.ids=shuffle(r.wrong);r.wrong=[];r.pos=0;go('q')}
+function retry(){r.review=true;r.ids=shuffle(r.wrong);r.wrong=[];r.pos=0;go('q')}
 function dIndex(){return current()?.i??Math.max(0,r.i)}
 function render(){
 let d=current(),n=r.ids.length,top='<header><button aria-label="Wróć do menu" onclick="home(r.tab)">'+icon('back')+'</button><span class="topic tile t'+dIndex()+'"></span><span class="heading">'+r.title+'</span><small>'+(r.stage==='intro'||r.stage==='demo'?'':Math.min(r.pos+1,n)+' / '+n)+'</small>'+muteIcon()+'</header><div class="bar"><div style="width:'+100*(r.pos+(['why','example'].includes(r.stage)?1:0))/n+'%"></div></div>'
 if(['intro','demo'].includes(r.stage)){let [body,...clips]=guide(r.i);return show(top+body,...clips)}
-if(r.stage==='end')return show(top+'<div class="tag">Koniec rundy</div><h1>'+(n-r.wrong.length)+' z '+n+' poprawnie</h1><p>'+(r.wrong.length?'Przećwicz teraz tylko pytania, które sprawiły trudność.':'Wszystkie odpowiedzi w tej rundzie są poprawne.')+'</p>'+(r.wrong.length?button('Popraw błędy ('+r.wrong.length+')','retry()'):r.tab===0&&r.i>=0&&r.i<5?button('Dalej · '+titles[r.i+1],'start(r.i+1,0)'):button('Losuj 5 pytań','start(-1,r.tab)'))+button('Powtórz rundę','r.pos=0;r.wrong=[];r.ids=shuffle(r.ids);go(\'q\')','secondary')+button('Wróć do menu','home(r.tab)','secondary'))
+if(r.stage==='end')return show(top+'<div class="tag">Koniec rundy</div><h1>'+(n-r.wrong.length)+' z '+n+' poprawnie</h1><p>'+(r.wrong.length?'Przećwicz teraz tylko pytania, które sprawiły trudność.':'Wszystkie odpowiedzi w tej rundzie są poprawne.')+'</p>'+(r.wrong.length?button('Popraw błędy ('+r.wrong.length+')','retry()'):r.tab===0&&r.i>=0&&r.i<5?button('Dalej · '+titles[r.i+1],'start(r.i+1,0)'):button('Losuj 5 pytań','start(-1,r.tab)'))+button(r.review||r.i===-2?'Powtórz rundę':'Nowa runda','another()','secondary')+button('Wróć do menu','home(r.tab)','secondary'))
 let {i,j,a,q,e,m}=d
 if(r.stage==='q'){
+s.last??={};s.last[d.id]=r.versions?.[d.id]||0
 let instruction=['Uzupełnij pytanie','Odpowiedz krótko','Uzupełnij lukę','Jak to jest po angielsku?','Uzupełnij wypowiedź','Uzupełnij zdanie'][i]
+if(i===3&&d.changed)instruction=r.tab===2?'Wpisz nazwę ubrania':'Wybierz nazwę ubrania'
 let options=shuffle([a,...d.b])
-show(top+'<div class="tag">'+instruction+'</div><div class="box"><div>'+cue(d)+'</div><div class="big" lang="'+(i===3?'pl':'en')+'">'+q.replace('___','<span class="blank" aria-label="luka"></span>')+'</div>'+(d.ask?listen(d.ask,'Posłuchaj pytania'):i===3?listen(d.en,'Posłuchaj słowa'):'')+'</div>'+(r.tab===2?'<form><label for="entry">'+(i===1?'Wpisz krótką odpowiedź z Yes lub No':i===3?'Wpisz nazwę ubrania':'Wpisz tylko brakującą część')+'</label><input id="entry" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" required enterkeyhint="done"><button class="primary">Sprawdź</button></form>':'<div class="list '+(i===2?'grid':'')+'">'+options.map(t=>button(t,'answer(this.textContent)','choice')).join('')+'</div>')+button('Nie wiem · pokaż mi','answer("…")','secondary'))
+show(top+'<div class="tag">'+instruction+'</div><div class="box"><div>'+cue(d)+'</div><div class="big" lang="'+(i===3&&!d.changed?'pl':'en')+'">'+q.replace('___','<span class="blank" aria-label="luka"></span>')+'</div>'+(d.ask?listen(d.ask,'Posłuchaj pytania'):i===3&&!d.changed?listen(d.en,'Posłuchaj słowa'):'')+'</div>'+(r.tab===2?'<form><label for="entry">'+(i===1?'Wpisz krótką odpowiedź z Yes lub No':i===3?'Wpisz nazwę ubrania':'Wpisz tylko brakującą część')+'</label><input id="entry" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" required enterkeyhint="done"><button class="primary">Sprawdź</button></form>':'<div class="list '+(i===2?'grid':'')+'">'+options.map(t=>button(t,'answer(this.textContent)','choice')).join('')+'</div>')+button('Nie wiem · pokaż mi','answer("…")','secondary'))
 if(r.tab===2)main.querySelector('form').onsubmit=event=>{event.preventDefault();answer(main.querySelector('input').value)}
 return}
 if(r.stage==='why'){
-const context=i===1?'<p lang="en">'+q+'</p>':i===2?distance([1,2,6,7].includes(j)):i===3?'<p>'+q+'</p>':''
+const context=i===1?'<p lang="en">'+q+'</p>':i===2?distance([1,2,6,7].includes(j)):i===3&&!d.changed?'<p>'+q+'</p>':''
 const solution=q.includes('___')?q.replace('___','<strong>'+a+'</strong>'):'<strong>'+a+'</strong>'
 let extra=''
 let rule=[
@@ -139,6 +243,16 @@ if(i===2&&d.b.includes(r.input))extra=({This:'jedna rzecz blisko',That:'jedna rz
 if(i===0&&['They are','He is','My T-shirt is','You are','I am','it is','We are','She is'].includes(r.input))extra='To szyk zwykłego zdania.'
 if(i===1&&/n’t/.test(a)!==/n’t/.test(r.input)&&d.b.includes(r.input))extra='Początek i koniec tej odpowiedzi sobie przeczą.'
 }
-return show(top+'<div class="tag">1 z 2 · Dlaczego?</div><div class="box">'+(r.ok?'<div class="ok">✓ Dobrze!</div>':r.input==='…'?'':'<div class="bad">Twoja odpowiedź · <del>'+escapeText(r.input)+'</del>'+(extra?'<br>'+extra:'')+'</div>')+context+'<div class="big" lang="en">'+solution+'</div><div class="example">'+rule+'</div><p>'+d.h+'</p>' + '</div>'+button('Dalej'+icon('next'),"go('example')"),d.pl)}
-show(top+'<div class="tag">2 z 2 · Powtórz na głos</div><div class="box">'+(d.ask?'<p lang="en">'+q+'</p>':'')+'<div class="big" lang="en">'+(q.includes('___')?q.replace('___','<strong>'+a+'</strong>'):e)+'</div>' + '<p class="sub">'+m+'</p></div>'+button(r.pos+1===n?'Zobacz wynik':'Następne pytanie'+icon('next'),'next()')+button('Wróć do wyjaśnienia',"go('why')",'secondary'),d.ask,d.en)}
+const f=guides[0].feedback[r.feedback??(r.ok?0:3)]
+const advance=button((r.pos+1===n?'Zobacz wynik':'Następne pytanie')+icon('next'),'next()',r.ok?'primary':'secondary')
+const status='<div role="status" data-say="'+f.clip+'" class="'+(r.ok?'ok':'coach')+'">'+(r.ok?'✓ ':'')+f.label+'</div>'
+if(r.ok&&!r.detail){
+ return show(top+status+'<div class="box success">'+(d.ask?'<p class="ask" lang="en">'+q+'</p>':'')+'<div class="big heard" lang="en">'+(q.includes('___')?solution:e)+'</div><p>'+m+'</p></div>'+advance+button('Dlaczego tak?','details()','secondary'),f.clip,d.ask,d.en)
+}
+const mistake=!r.ok&&r.input!=='…'?'<p class="previous">Twoja odpowiedź · '+escapeText(r.input)+(extra?'<br>'+extra:'')+'</p>':''
+const clue=d.rule||rule
+const markup=i===0&&clue.includes(' → ')?clue.replace(/^(.+) → (.+)$/,'<span class="clue">$1</span> → <b>$2</b>'):'<span class="clue">'+clue+'</span>'
+const diagram=i===0&&j===0?'<span class="clue">They</span> are → <b>Are they</b>':markup
+return show(top+status+'<div class="box">'+context+'<div class="big solution" lang="en">'+solution+'</div>'+(i<3?'<small>'+m+'</small>':'')+'<div class="example">'+diagram+'</div><p class="reason">'+d.h+'</p>'+mistake+'</div>'+(r.ok?'':button('Spróbuję ponownie',"go('q')"))+button('Powtórzę na głos',"go('example')",'secondary')+advance,r.detail?null:f.clip,d.pl)}
+show(top+'<div class="tag">Powtórz na głos</div><div class="box">'+(d.ask?'<p class="ask" lang="en">'+q+'</p>':'')+'<div class="big heard" lang="en">'+(q.includes('___')?q.replace('___','<strong>'+a+'</strong>'):e)+'</div><p class="sub">'+m+'</p></div>'+(r.ok?'':button('Spróbuję ponownie',"go('q')"))+button(r.pos+1===n?'Zobacz wynik':'Następne pytanie','next()',r.ok?'primary':'secondary')+button('Wróć do wyjaśnienia','details()','secondary'),d.ask,d.en)}
 home(r&&r.stage!=='end'?r.tab:0)
