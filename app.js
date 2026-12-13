@@ -68,14 +68,18 @@ const go=stage=>{r.stage=stage;render()}
 function guide(i){
  const g=guides[i]
  const lists=[
- [['I','ja','am'],['he','on','is'],['she','ona','is'],['it','ono / to','is'],['you','ty / wy','are'],['we','my','are'],['they','oni / one','are']],
+ [['I','ja','am',pairs[0]],['you','ty','are',pairs[4]],['he / she / it','on / ona / ono','is','he-she-it'],['we','my','are',pairs[5]],['you','wy','are',pairs[4]],['they','oni / one','are',pairs[6]]],
  [['Nicolas','chłopiec','he'],['Emma','dziewczynka','she'],['book','książka','it'],['jeans','dżinsy','they'],['you and I','ty i ja','we']],
  [['This','jedna rzecz','blisko'],['These','kilka rzeczy','blisko'],['That','jedna rzecz','daleko'],['Those','kilka rzeczy','daleko']],
  [['jacket','kurtka','ck'],['skirt','spódnica','sk'],['trainers','buty sportowe','ai'],['trousers','spodnie','ou']],
  [['How old…?','','Ile lat?'],['Where … from?','','Skąd?'],['Who…?','','Kto?'],['What…?','','Co? Jaki?']],
  [['too long','','za długie'],['too small','','za małe'],['mountain bike','','rower górski'],['mobile phone','','komórka']]]
  let title=['Kiedy am, is, are?','Kogo zastępujesz?','Ile i jak daleko?','Zauważ te litery','O co pytasz?','Zapamiętaj pary'][i]
- let rows=lists[i].map(([en,pl,form],j)=>'<div class="pair"><b>'+en+'</b><small>'+pl+'</small><em class="f'+(i===0?form:'')+'">'+form+'</em>'+(i===0?listen(pairs[j],en+' '+form):'')+'</div>').join('')
+ let rows=lists[i].map(([en,pl,form,clip],j)=>{
+   if(i!==0)return '<div class="pair"><b>'+en+'</b><small>'+pl+'</small><em class="f">'+form+'</em></div>'
+   const section=j%3===0?'<div class="numberTitle">Liczba '+(j===0?'pojedyncza':'mnoga')+'</div>':''
+   return section+'<div class="pair person"><span class="ordinal">'+(j%3+1)+'.</span><span class="pronoun"><b lang="en">'+en+'</b><small>'+pl+'</small></span><em class="f'+form+'">'+form+'</em>'+listen(clip,j===2?'he is, she is, it is':en+' '+form)+'</div>'
+ }).join('')
  const sample=['<small>Zdanie</small><p><b>They</b> <strong>are</strong> brothers.</p><hr><small>Pytanie</small><p><strong>Are</strong> <b>they</b> brothers?</p>','Is Ben at home?<br><strong>No, he isn’t.</strong>','This cap. That cap.<br>These caps. Those caps.','A jacket. A skirt. Trainers.','How old are you?<br><strong>I’m ten years old.</strong>','My trousers are <strong>too long.</strong>'][i]
  if(r.stage==='demo')return ['<div class="tag">Przykład · 2 z 2</div><h1>'+g.title+'</h1><div class="box sample" lang="en">'+sample+'</div>'+button('Ćwiczę'+icon('next'),"go('q')")+button('Wróć do zasady',"go('intro')",'secondary'),g.en]
  return ['<div class="tag">Zasada · 1 z 2</div><h1>'+title+'</h1><div class="pairs">'+rows+'</div><p class="hint">'+g.h+'</p>'+button('Dalej'+icon('next'),"go('demo')"),g.pl]
