@@ -74,20 +74,28 @@ function guide(i){
  [['jacket','kurtka','ck'],['skirt','spódnica','sk'],['trainers','buty sportowe','ai'],['trousers','spodnie','ou']],
  [['How old…?','','Ile lat?'],['Where … from?','','Skąd?'],['Who…?','','Kto?'],['What…?','','Co? Jaki?']],
  [['too long','','za długie'],['too small','','za małe'],['mountain bike','','rower górski'],['mobile phone','','komórka']]]
- let title=['Kiedy am, is, are?','Kogo zastępujesz?','Ile i jak daleko?','Zauważ te litery','O co pytasz?','Zapamiętaj pary'][i]
+ let title=['Kiedy am, is, are?','Krótsze odpowiedzi','Ile i jak daleko?','Litery w nazwach ubrań','O co pytasz?','Słowa, które tworzą pary'][i]
  let rows=lists[i].map(([en,pl,form,clip],j)=>{
-   if(i!==0)return '<div class="pair"><b>'+en+'</b><small>'+pl+'</small><em class="f">'+form+'</em></div>'
+   if(i!==0){
+     const arrow=i===2?distance(form==='daleko'):''
+     const word=i===3?en.replace(form,'<strong>'+form+'</strong>'):en
+     return '<div class="pair"><b>'+word+'</b><small>'+pl+'</small><em class="f">'+arrow+form+'</em></div>'
+   }
    const section=j%3===0?'<div class="numberTitle">Liczba '+(j===0?'pojedyncza':'mnoga')+'</div>':''
    return section+'<div class="pair person"><span class="ordinal">'+(j%3+1)+'.</span><span class="pronoun"><b lang="en">'+en+'</b><small>'+pl+'</small></span><em class="f'+form+'">'+form+'</em>'+listen(clip,j===2?'he is, she is, it is':en+' '+form)+'</div>'
  }).join('')
  const sample=['<small>Zdanie</small><p><b>They</b> <strong>are</strong> brothers.</p><hr><small>Pytanie</small><p><strong>Are</strong> <b>they</b> brothers?</p>','Is Ben at home?<br><strong>No, he isn’t.</strong>','This cap. That cap.<br>These caps. Those caps.','A jacket. A skirt. Trainers.','How old are you?<br><strong>I’m ten years old.</strong>','My trousers are <strong>too long.</strong>'][i]
- if(r.stage==='demo')return ['<div class="tag">Przykład · 2 z 2</div><h1>'+g.title+'</h1><div class="box sample" lang="en">'+sample+'</div>'+button('Ćwiczę'+icon('next'),"go('q')")+button('Wróć do zasady',"go('intro')",'secondary'),g.en]
- return ['<div class="tag">Zasada · 1 z 2</div><h1>'+title+'</h1><div class="pairs">'+rows+'</div><p class="hint">'+g.h+'</p>'+button('Dalej'+icon('next'),"go('demo')"),g.pl]
+ if(r.stage==='demo')return ['<div class="tag">Przykład · 2 z 2</div><h1>'+['Jak powstaje pytanie?','Czy Ben jest w domu?','Jedna czapka i kilka czapek','Trzy nazwy ubrań','Pytanie o wiek','Za długie spodnie'][i]+'</h1><div class="box sample" lang="en">'+sample+'</div><p class="hint">'+g.note+'</p>'+button('Ćwiczę'+icon('next'),"go('q')")+button('Wróć do zasady',"go('intro')",'secondary'),g.en,g.explain]
+ return ['<div class="tag">Zasada · 1 z 2</div><h1>'+title+'</h1><p class="hint">'+g.h+'</p><div class="pairs">'+rows+'</div>'+button('Dalej'+icon('next'),"go('demo')"),g.pl]
+}
+function distance(far){
+ const w=far?74:31
+ return '<svg aria-hidden="true" width="'+w+'" height="16" viewBox="0 0 '+w+' 16"><path stroke="#114bb7" stroke-width="3" fill="none" d="M1 8H'+(w-3)+'l-6-6m0 12 6-6"/></svg>'
 }
 function cue(d){
 if(d.i===0)return 'Użyj podpowiedzi <b lang="en">('+['they','he','my T-shirt','you','I','it','we','she'][d.j]+')</b>'
 if(d.i===1)return d.a.startsWith('Yes')?'✓ Odpowiedz twierdząco':'✕ Odpowiedz przecząco'
-if(d.i===2){let far=[1,2,6,7].includes(d.j);return '<svg width="'+(far?118:48)+'" height="22" viewBox="0 0 '+(far?118:48)+' 22"><path stroke="#513bc8" stroke-width="4" fill="none" d="M1 11H'+(far?114:44)+'l-9-9m9 9-9 9"/></svg> '+(r.tab===2?'':far?'Daleko':'Blisko')}
+if(d.i===2){let far=[1,2,6,7].includes(d.j);return distance(far)+(r.tab===2?'':far?' Daleko':' Blisko')}
 if(d.i===3)return '<svg class="art" viewBox="0 0 100 100"><path d="'+art[d.j]+'" fill="#d2caff" stroke="#382998" stroke-width="2.6" stroke-linejoin="round"/></svg>'
 return d.m
 }
@@ -95,7 +103,7 @@ const escapeText=t=>t.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll(
 const norm=t=>t.toLowerCase().replace(/[.,!?]/g,'').replace(/[’‘`´]/g,"'").trim().replace(/\s+/g,' ').replace(/ isn't$/,' is not').replace(/ aren't$/,' are not').replace(/'s not$/,' is not').replace(/'re not$/,' are not')
 function answer(t){
 if(!t.trim()||r.stage!=='q')return
-let d=current(),ok=norm(d.a)===norm(t)
+let d=current(),ok=norm(d.a)===norm(t)||(d.i===3&&norm(d.e)===norm(t))
 r.ok=ok;r.input=t
 s.miss=s.miss.filter(id=>id!==d.id);s.good=s.good.filter(id=>id!==d.id)
 if(ok)s.good.push(d.id)
@@ -106,29 +114,31 @@ function retry(){r.ids=shuffle(r.wrong);r.wrong=[];r.pos=0;go('q')}
 function dIndex(){return current()?.i??Math.max(0,r.i)}
 function render(){
 let d=current(),n=r.ids.length,top='<header><button aria-label="Wróć do menu" onclick="home(r.tab)">'+icon('back')+'</button><span class="topic tile t'+dIndex()+'"></span><span class="heading">'+r.title+'</span><small>'+(r.stage==='intro'||r.stage==='demo'?'':Math.min(r.pos+1,n)+' / '+n)+'</small>'+muteIcon()+'</header><div class="bar"><div style="width:'+100*(r.pos+(['why','example'].includes(r.stage)?1:0))/n+'%"></div></div>'
-if(['intro','demo'].includes(r.stage)){let [body,clip]=guide(r.i);return show(top+body,clip)}
+if(['intro','demo'].includes(r.stage)){let [body,...clips]=guide(r.i);return show(top+body,...clips)}
 if(r.stage==='end')return show(top+'<div class="tag">Koniec rundy</div><h1>'+(n-r.wrong.length)+' z '+n+' poprawnie</h1><p>'+(r.wrong.length?'Przećwicz teraz tylko pytania, które sprawiły trudność.':'Wszystkie odpowiedzi w tej rundzie są poprawne.')+'</p>'+(r.wrong.length?button('Popraw błędy ('+r.wrong.length+')','retry()'):r.tab===0&&r.i>=0&&r.i<5?button('Dalej · '+titles[r.i+1],'start(r.i+1,0)'):button('Losuj 5 pytań','start(-1,r.tab)'))+button('Powtórz rundę','r.pos=0;r.wrong=[];r.ids=shuffle(r.ids);go(\'q\')','secondary')+button('Wróć do menu','home(r.tab)','secondary'))
 let {i,j,a,q,e,m}=d
 if(r.stage==='q'){
-let instruction=['Uzupełnij pytanie','Odpowiedz krótko','Wskaż właściwym słowem','Jak to jest po angielsku?','Uzupełnij dialog','Uzupełnij zdanie'][i]
+let instruction=['Uzupełnij pytanie','Odpowiedz krótko','Uzupełnij lukę','Jak to jest po angielsku?','Uzupełnij wypowiedź','Uzupełnij zdanie'][i]
 let options=shuffle([a,...d.b])
-show(top+'<div class="tag">'+instruction+'</div><div class="box"><div>'+cue(d)+'</div><div class="big" lang="'+(i===3?'pl':'en')+'">'+q.replace('___','<span class="blank" aria-label="luka"></span>')+'</div>'+(d.ask?listen(d.ask,'Posłuchaj pytania'):i===3?listen(d.en,'Posłuchaj słowa'):'')+'</div>'+(r.tab===2?'<form><label for="entry">'+(i===1?'Wpisz krótką odpowiedź z Yes lub No':i===3?'Wpisz angielskie słowo':'Wpisz tylko brakującą część')+'</label><input id="entry" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" required enterkeyhint="done"><button class="primary">Sprawdź</button></form>':'<div class="list '+(i===2?'grid':'')+'">'+options.map(t=>button(t,'answer(this.textContent)','choice')).join('')+'</div>')+button('Nie wiem · pokaż mi','answer("…")','secondary'))
+show(top+'<div class="tag">'+instruction+'</div><div class="box"><div>'+cue(d)+'</div><div class="big" lang="'+(i===3?'pl':'en')+'">'+q.replace('___','<span class="blank" aria-label="luka"></span>')+'</div>'+(d.ask?listen(d.ask,'Posłuchaj pytania'):i===3?listen(d.en,'Posłuchaj słowa'):'')+'</div>'+(r.tab===2?'<form><label for="entry">'+(i===1?'Wpisz krótką odpowiedź z Yes lub No':i===3?'Wpisz nazwę ubrania':'Wpisz tylko brakującą część')+'</label><input id="entry" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" required enterkeyhint="done"><button class="primary">Sprawdź</button></form>':'<div class="list '+(i===2?'grid':'')+'">'+options.map(t=>button(t,'answer(this.textContent)','choice')).join('')+'</div>')+button('Nie wiem · pokaż mi','answer("…")','secondary'))
 if(r.tab===2)main.querySelector('form').onsubmit=event=>{event.preventDefault();answer(main.querySelector('input').value)}
 return}
 if(r.stage==='why'){
+const context=i===1?'<p lang="en">'+q+'</p>':i===2?distance([1,2,6,7].includes(j)):i===3?'<p>'+q+'</p>':''
+const solution=q.includes('___')?q.replace('___','<strong>'+a+'</strong>'):'<strong>'+a+'</strong>'
 let extra=''
 let rule=[
 ['They are → Are they','He is → Is he','My T-shirt is → Is my T-shirt','You are → Are you','I am → Am I','What + is + it','We are → Are we','She is → Is she'],
 ['Nicolas → he','this book → it','you and your friend → we','these jeans → they','you → I','Emma → she','those shoes → they','it → it'],
-['blisko · kilka','daleko · kilka','daleko · jedna','blisko · jedna','blisko · kilka','blisko · jedna','daleko · kilka','daleko · jedna'],
+['te · blisko','tamte · daleko','tamta · daleko','ta · blisko','te · blisko','ten · blisko','tamte · daleko','tamta · daleko'],
 ['dre<strong>ss</strong>','tr<strong>ou</strong>sers','c<strong>a</strong>p','<strong>sk</strong>irt','t<strong>o</strong>p','tr<strong>ai</strong>ners','ja<strong>ck</strong>et','c<strong>oa</strong>t'],
 ['my name','Where … from?','How old …?','eleven years old','Who → kto','What → jaki','What → jakie'],
 ['mobile phone','too small','mountain bike','isn’t boring','today → new','books → backpack','too long']][i][j]
 if(!r.ok&&r.input!=='…'){
 if(i===2&&d.b.includes(r.input))extra=({This:'jedna rzecz blisko',That:'jedna rzecz daleko',These:'kilka blisko',Those:'kilka daleko'})[r.input]
-if(i===0&&/^(They|He|My|You|I |We|it )/.test(r.input)&&d.b.includes(r.input))extra='To szyk zwykłego zdania.'
-if(i===1&&/n’t/.test(a)!==/n’t/.test(r.input)&&d.b.includes(r.input))extra='Sprawdź, czy początek i koniec odpowiedzi do siebie pasują.'
+if(i===0&&['They are','He is','My T-shirt is','You are','I am','it is','We are','She is'].includes(r.input))extra='To szyk zwykłego zdania.'
+if(i===1&&/n’t/.test(a)!==/n’t/.test(r.input)&&d.b.includes(r.input))extra='Początek i koniec tej odpowiedzi sobie przeczą.'
 }
-return show(top+'<div class="tag">1 z 2 · Dlaczego?</div><div class="box">'+(r.ok?'<div class="ok">✓ Dobrze!</div>':r.input==='…'?'':'<div class="bad">Twoja odpowiedź · <del>'+escapeText(r.input)+'</del>'+(extra?'<br>'+extra:'')+'</div>')+'<div class="big" lang="en"><strong>'+a+'</strong></div><div class="example">'+rule+'</div><p>'+d.h+'</p>' + '</div>'+button('Dalej'+icon('next'),"go('example')"),d.pl)}
+return show(top+'<div class="tag">1 z 2 · Dlaczego?</div><div class="box">'+(r.ok?'<div class="ok">✓ Dobrze!</div>':r.input==='…'?'':'<div class="bad">Twoja odpowiedź · <del>'+escapeText(r.input)+'</del>'+(extra?'<br>'+extra:'')+'</div>')+context+'<div class="big" lang="en">'+solution+'</div><div class="example">'+rule+'</div><p>'+d.h+'</p>' + '</div>'+button('Dalej'+icon('next'),"go('example')"),d.pl)}
 show(top+'<div class="tag">2 z 2 · Powtórz na głos</div><div class="box">'+(d.ask?'<p lang="en">'+q+'</p>':'')+'<div class="big" lang="en">'+(q.includes('___')?q.replace('___','<strong>'+a+'</strong>'):e)+'</div>' + '<p class="sub">'+m+'</p></div>'+button(r.pos+1===n?'Zobacz wynik':'Następne pytanie'+icon('next'),'next()')+button('Wróć do wyjaśnienia',"go('why')",'secondary'),d.ask,d.en)}
 home(r&&r.stage!=='end'?r.tab:0)
